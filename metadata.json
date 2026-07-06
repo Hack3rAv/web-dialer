@@ -1,5 +1,5 @@
 {
-  "name": "Web Dialer",
+  "name": "Dialer by Neopix",
   "description": "Minimalist web dialer with WebRTC mesh signaling and local recording.",
   "requestFramePermissions": [
     "microphone"
