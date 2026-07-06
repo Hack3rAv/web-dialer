@@ -1,0 +1,10 @@
+{
+  "name": "Web Dialer",
+  "description": "Minimalist web dialer with WebRTC mesh signaling and local recording.",
+  "requestFramePermissions": [
+    "microphone"
+  ],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
