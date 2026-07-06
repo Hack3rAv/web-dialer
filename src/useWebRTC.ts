@@ -9,7 +9,16 @@ export function useWebRTC() {
   const [deviceToken, setDeviceToken] = useState<string>('');
   const [assignedNumber, setAssignedNumber] = useState<string>('');
   const [connectionStatus, setConnectionStatus] = useState<string>('Disconnected');
-  const [callStatus, setCallStatus] = useState<string>('Idle');
+  const [callStatus, _setCallStatus] = useState<string>('Idle');
+  const callStatusRef = useRef<string>('Idle');
+  
+  const setCallStatus = useCallback((status: string) => {
+    _setCallStatus(status);
+    callStatusRef.current = status;
+  }, []);
+
+  const [incomingCall, setIncomingCall] = useState<{ socketId: string, userNumber?: string, offer?: RTCSessionDescriptionInit } | null>(null);
+
   const [isMuted, setIsMuted] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [callHistory, setCallHistory] = useState<CallRecord[]>(() => {
@@ -96,6 +105,15 @@ export function useWebRTC() {
 
       ws.onopen = () => {
         setConnectionStatus('Connected');
+        // Join my own room automatically to receive calls
+        if (myAssignedNumberRef.current) {
+          ws?.send(JSON.stringify({
+            type: 'join-room',
+            roomId: myAssignedNumberRef.current,
+            userNumber: myAssignedNumberRef.current,
+            displayName: 'Web Node',
+          }));
+        }
       };
 
       ws.onclose = () => {
@@ -115,16 +133,22 @@ export function useWebRTC() {
           switch (msg.type) {
             case 'peer-joined':
               if (msg.socketId) {
-                remoteSocketIdRef.current = msg.socketId;
+                if (callStatusRef.current === 'Calling...') {
+                  remoteSocketIdRef.current = msg.socketId;
+                  handlePeerJoined();
+                } else if (callStatusRef.current === 'Idle') {
+                  setIncomingCall({ socketId: msg.socketId, userNumber: msg.userNumber });
+                }
               }
-              handlePeerJoined();
               break;
             case 'receive-offer':
               if (msg.fromSocketId) {
-                remoteSocketIdRef.current = msg.fromSocketId;
-              }
-              if (msg.offer) {
-                await handleReceiveOffer(msg.offer, msg.fromNumber);
+                if (callStatusRef.current === 'Idle') {
+                  setIncomingCall({ socketId: msg.fromSocketId, userNumber: msg.fromNumber, offer: msg.offer });
+                } else {
+                  remoteSocketIdRef.current = msg.fromSocketId;
+                  await handleReceiveOffer(msg.offer, msg.fromNumber);
+                }
               }
               break;
             case 'receive-answer':
@@ -280,6 +304,79 @@ export function useWebRTC() {
     if (isRecording) {
       stopRecording();
     }
+  };
+
+  const acceptCall = async () => {
+    if (!incomingCall) return;
+    try {
+      await getMedia();
+      setCallStatus('In Call');
+      remoteSocketIdRef.current = incomingCall.socketId;
+      currentRoomRef.current = myAssignedNumberRef.current;
+      
+      activeCallRef.current = {
+        id: crypto.randomUUID(),
+        number: incomingCall.userNumber || 'Unknown',
+        direction: 'incoming',
+        timestamp: Date.now(),
+        status: 'completed',
+      };
+
+      if (incomingCall.offer) {
+        // We received an offer, send an answer
+        const pc = createPeerConnection();
+        await pc.setRemoteDescription(new RTCSessionDescription(incomingCall.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            type: 'send-answer',
+            toSocketId: incomingCall.socketId,
+            answer: pc.localDescription,
+          }));
+        }
+      } else {
+        // We received peer-joined, send an offer
+        const pc = createPeerConnection();
+        const offer = await pc.createOffer();
+        await pc.setLocalDescription(offer);
+        
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+          wsRef.current.send(JSON.stringify({
+            type: 'send-offer',
+            toSocketId: incomingCall.socketId,
+            fromNumber: myAssignedNumberRef.current,
+            offer: pc.localDescription,
+          }));
+        }
+      }
+      setIncomingCall(null);
+    } catch (err) {
+      console.error('Error accepting call:', err);
+      setIncomingCall(null);
+      setCallStatus('Idle');
+    }
+  };
+
+  const rejectCall = () => {
+    if (incomingCall && wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+      wsRef.current.send(JSON.stringify({
+        type: 'peer-left',
+        roomId: myAssignedNumberRef.current
+      }));
+    }
+    if (incomingCall) {
+      addCallRecord({
+        id: crypto.randomUUID(),
+        number: incomingCall.userNumber || 'Unknown',
+        direction: 'incoming',
+        timestamp: Date.now(),
+        duration: 0,
+        status: 'rejected',
+      });
+    }
+    setIncomingCall(null);
   };
 
   const handlePeerJoined = async () => {
@@ -441,10 +538,13 @@ export function useWebRTC() {
     assignedNumber,
     connectionStatus,
     callStatus,
+    incomingCall,
     isMuted,
     isRecording,
     callHistory,
     dial,
+    acceptCall,
+    rejectCall,
     endCall,
     toggleMute,
     toggleRecording,

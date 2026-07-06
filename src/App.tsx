@@ -8,10 +8,13 @@ export default function App() {
     assignedNumber,
     connectionStatus,
     callStatus,
+    incomingCall,
     isMuted,
     isRecording,
     callHistory,
     dial,
+    acceptCall,
+    rejectCall,
     endCall,
     toggleMute,
     toggleRecording,
@@ -77,8 +80,36 @@ export default function App() {
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-slate-50 p-6 md:p-12 font-sans">
-      <div ref={containerRef} className="material-card w-full max-w-5xl h-[600px] flex flex-col md:flex-row shadow-xl overflow-hidden rounded-3xl bg-white border border-slate-100">
+      <div ref={containerRef} className="material-card w-full max-w-5xl h-[600px] flex flex-col md:flex-row shadow-xl overflow-hidden rounded-3xl bg-white border border-slate-100 relative">
         
+        {incomingCall && (
+          <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-md z-50 flex items-center justify-center animate-in fade-in duration-300">
+            <div className="bg-white rounded-3xl p-10 max-w-sm w-full flex flex-col items-center shadow-2xl text-center">
+              <div className="w-20 h-20 bg-blue-100 rounded-full flex items-center justify-center mb-6 animate-bounce">
+                <PhoneIncoming className="w-10 h-10 text-blue-600" />
+              </div>
+              <h2 className="text-sm font-bold text-slate-400 uppercase tracking-widest mb-2">Incoming Call</h2>
+              <div className="text-3xl font-light text-slate-800 mb-10">
+                {incomingCall.userNumber || 'Unknown Caller'}
+              </div>
+              <div className="flex gap-6 w-full">
+                <button
+                  onClick={rejectCall}
+                  className="flex-1 bg-red-50 hover:bg-red-100 text-red-600 py-4 rounded-full font-bold transition-colors flex items-center justify-center gap-2"
+                >
+                  <PhoneOff className="w-5 h-5" /> Reject
+                </button>
+                <button
+                  onClick={acceptCall}
+                  className="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white py-4 rounded-full font-bold transition-colors shadow-lg shadow-emerald-500/30 flex items-center justify-center gap-2"
+                >
+                  <Phone className="w-5 h-5 fill-current" /> Accept
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Left Panel: Status & Info or History */}
         <div ref={leftPanelRef} className="w-full md:w-80 bg-slate-50/50 border-r border-slate-100 p-8 flex flex-col justify-between relative overflow-hidden">
           
